@@ -6,6 +6,7 @@ import { initials } from "@/lib/avatar";
 import { EditHouseForm } from "./edit-house-form";
 import { DeleteHouseButton } from "./delete-house-button";
 import { BathroomsManager } from "./bathrooms-manager";
+import { RoomsManager } from "./rooms-manager";
 
 type TenantRow = {
   id: string;
@@ -19,22 +20,28 @@ export default async function HouseDetailPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const { supabase, household } = await requireHouseholdOwner(id);
 
-  const [{ data: tenants }, { data: completions }, { data: bathrooms }] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, display_name, room_number, bathroom_id, bathroom:bathrooms(label)")
-      .eq("household_id", household.id)
-      .order("room_number")
-      .returns<TenantRow[]>(),
-    supabase
-      .from("chore_completions")
-      .select("user_id, effort_awarded, completed_at, chore_assignments(due_date)")
-      .eq("household_id", household.id)
-      .returns<
-        { user_id: string; effort_awarded: number; completed_at: string; chore_assignments: { due_date: string } | null }[]
-      >(),
-    supabase.from("bathrooms").select("id, label").eq("household_id", household.id).order("label"),
-  ]);
+  const [{ data: tenants }, { data: completions }, { data: bathrooms }, { data: rooms }] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, display_name, room_number, bathroom_id, bathroom:bathrooms(label)")
+        .eq("household_id", household.id)
+        .order("room_number")
+        .returns<TenantRow[]>(),
+      supabase
+        .from("chore_completions")
+        .select("user_id, effort_awarded, completed_at, chore_assignments(due_date)")
+        .eq("household_id", household.id)
+        .returns<
+          { user_id: string; effort_awarded: number; completed_at: string; chore_assignments: { due_date: string } | null }[]
+        >(),
+      supabase.from("bathrooms").select("id, label").eq("household_id", household.id).order("label"),
+      supabase
+        .from("rooms")
+        .select("id, room_number, has_ensuite_bathroom, has_ensuite_kitchen")
+        .eq("household_id", household.id)
+        .order("room_number"),
+    ]);
 
   const scores = computeFairnessScores(
     (completions ?? []).map((c) => ({ userId: c.user_id, effortAwarded: c.effort_awarded })),
@@ -44,6 +51,11 @@ export default async function HouseDetailPage({ params }: { params: Promise<{ id
   const bathroomsWithCounts = (bathrooms ?? []).map((bathroom) => ({
     ...bathroom,
     occupantCount: (tenants ?? []).filter((t) => t.bathroom_id === bathroom.id).length,
+  }));
+  const roomsWithOccupants = (rooms ?? []).map((room) => ({
+    ...room,
+    occupantName:
+      (tenants ?? []).find((t) => t.room_number === room.room_number)?.display_name ?? null,
   }));
 
   return (
@@ -131,6 +143,16 @@ export default async function HouseDetailPage({ params }: { params: Promise<{ id
         <h2 className="mb-3 font-display text-lg font-semibold text-ink">Bathrooms</h2>
         <div className="card-elevated rounded-3xl bg-doorframe p-5">
           <BathroomsManager householdId={household.id} bathrooms={bathroomsWithCounts} />
+        </div>
+      </div>
+
+      <div>
+        <h2 className="mb-3 font-display text-lg font-semibold text-ink">Rooms</h2>
+        <p className="-mt-2 mb-3 text-sm text-ink/60">
+          Mark a room as en-suite and its tenant skips that shared chore entirely.
+        </p>
+        <div className="card-elevated rounded-3xl bg-doorframe p-5">
+          <RoomsManager householdId={household.id} rooms={roomsWithOccupants} />
         </div>
       </div>
 

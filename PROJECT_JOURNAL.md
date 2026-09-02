@@ -92,6 +92,13 @@ Gave owners a real management screen per house (click into any house from "Your 
 
 **A good "why didn't you just..." example:** when first built, the edit form let you change the house's *name*, *room count*, and *WhatsApp link* — but not the number of bathrooms. That wasn't an oversight, it was a deliberate gap, and explaining *why* is a good interview answer in itself: room count is genuinely just a number (a cap), but bathrooms in the data model aren't a number at all — each one is its own row with a label, tenants already assigned to a *specific* bathroom, and its own auto-created "clean this bathroom" chore with real history attached. A plain "change the count from 2 to 1" field would hide a real question — *which* bathroom disappears, and what happens to whoever's assigned to it? Rather than build something that could silently strand a tenant or quietly delete history, the actual fix was a proper bathroom list: add one freely (harmless, just creates a new empty row), but only remove one if nobody's currently assigned to it — the exact same safety rule the house-delete button already uses, just applied one level down.
 
+### Phase 11 — En-suite rooms
+A real gap surfaced: some rooms have their own attached bathroom and/or kitchen (an "en-suite"), and whoever lives there obviously shouldn't be on the hook for the *shared* version of whichever one they already have. This meant "rooms" had to grow up from being just a number (a cap on how many tenants can join) into real rows, the same way bathrooms already were — each room is now its own database row with two on/off flags, `has_ensuite_bathroom` and `has_ensuite_kitchen`, configurable by the owner from the house settings screen (not at creation time, to keep that form simple — rooms get auto-created plain, then the owner flips flags on the ones that need it).
+
+**How it changes the chore logic, simply:** picking who's up next for kitchen duty now first throws out anyone whose room has `has_ensuite_kitchen` turned on, then picks the lowest score from whoever's left, exactly like before. Bathroom duty didn't even need new logic — someone with an en-suite bathroom was already never being asked to pick a *shared* bathroom during onboarding, so they simply never end up in any shared bathroom's eligible list at all. Two different problems, but only one of them needed a new rule, because the other one was already solved by "they were never in that group to begin with."
+
+**The onboarding form got smarter too:** picking a room with an en-suite bathroom now makes the "which bathroom do you use" question disappear entirely, live, without a page reload — the form watches which room is selected and only asks for a shared bathroom when the chosen room actually needs one.
+
 ---
 
 ## 4. How the whole flow works today, start to finish
@@ -99,7 +106,7 @@ Gave owners a real management screen per house (click into any house from "Your 
 1. **Sign up / log in** — magic link email, no password.
 2. **First-time landing** — if you're not yet part of any house, you land on a simple choice: "Set up a house" (become an owner) or "Join with a code" (become a tenant).
 3. **Owner path** — name the house, say how many rooms and bathrooms it has, optionally add a WhatsApp link, get an invite code to hand out.
-4. **Tenant path** — enter the invite code, then fill in your name, pick your room (only rooms nobody's claimed yet are even selectable), pick your bathroom, land on a "you're in!" welcome screen with the WhatsApp link if there is one.
+4. **Tenant path** — enter the invite code, then fill in your name, pick your room (only rooms nobody's claimed yet are even selectable, and en-suite ones are labeled as such), pick your bathroom (skipped automatically if your room already has one), land on a "you're in!" welcome screen with the WhatsApp link if there is one.
 5. **Home screen (tenant)** — a personal greeting, a leaderboard of who's contributed how much, and the actual chore list, each chore showing who's currently due, when it's due, and a "Mark done" button.
 6. **Marking a chore done** — the completion is atomically guarded against double-submission, the fairness ledger updates, the next turn gets automatically assigned to whoever's now lowest-scored (skipping anyone who just did that exact chore, and skipping anyone who's already claimed credit for it too recently), and the signature animation plays.
 7. **Tenants page** — everyone in the house as a compact card: avatar, name, streak, fairness score.
@@ -117,6 +124,7 @@ Gave owners a real management screen per house (click into any house from "Your 
 - Mark-done flow with optimistic UI, animation, and anti-cheat guards
 - Streaks, leaderboard, Insights page
 - Owner house management: edit, delete (with tenant-count guard), per-house metrics
+- En-suite rooms: owner-configurable per room, automatically excludes that tenant from the matching shared chore
 - Light/dark theme toggle
 - Custom design system (colors, fonts, a signature completion animation)
 

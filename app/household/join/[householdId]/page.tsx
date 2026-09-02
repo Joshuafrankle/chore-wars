@@ -20,22 +20,33 @@ export default async function OnboardingPage({
     .single();
   if (profile?.household_id) redirect("/");
 
-  const [{ data: household }, { data: bathrooms }, { data: takenRooms }] = await Promise.all([
-    supabase.from("households").select("name, room_count").eq("id", householdId).maybeSingle(),
-    supabase.from("bathrooms").select("id, label").eq("household_id", householdId).order("label"),
-    supabase
-      .from("profiles")
-      .select("room_number")
-      .eq("household_id", householdId)
-      .not("room_number", "is", null),
-  ]);
+  const [{ data: household }, { data: bathrooms }, { data: takenRooms }, { data: rooms }] =
+    await Promise.all([
+      supabase.from("households").select("name, room_count").eq("id", householdId).maybeSingle(),
+      supabase.from("bathrooms").select("id, label").eq("household_id", householdId).order("label"),
+      supabase
+        .from("profiles")
+        .select("room_number")
+        .eq("household_id", householdId)
+        .not("room_number", "is", null),
+      supabase
+        .from("rooms")
+        .select("room_number, has_ensuite_bathroom, has_ensuite_kitchen")
+        .eq("household_id", householdId)
+        .order("room_number"),
+    ]);
 
   if (!household || !bathrooms?.length) redirect("/household/join?error=invalid");
 
   const taken = new Set((takenRooms ?? []).map((row) => row.room_number as number));
-  const availableRooms = Array.from({ length: household.room_count }, (_, i) => i + 1).filter(
-    (room) => !taken.has(room),
-  );
+  const roomsByNumber = new Map((rooms ?? []).map((room) => [room.room_number as number, room]));
+  const availableRooms = Array.from({ length: household.room_count }, (_, i) => i + 1)
+    .filter((room) => !taken.has(room))
+    .map((roomNumber) => ({
+      roomNumber,
+      hasEnsuiteBathroom: roomsByNumber.get(roomNumber)?.has_ensuite_bathroom ?? false,
+      hasEnsuiteKitchen: roomsByNumber.get(roomNumber)?.has_ensuite_kitchen ?? false,
+    }));
 
   if (!availableRooms.length) redirect("/household/join?error=full");
 

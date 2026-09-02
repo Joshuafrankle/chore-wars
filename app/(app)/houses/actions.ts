@@ -49,6 +49,51 @@ export async function updateHousehold(
 
   if (error) return { error: "Couldn't save changes. Try again." };
 
+  // Keep the rooms table in sync with the new count — add rows for newly
+  // available room numbers, drop rows beyond the new cap (safe: the check
+  // above already guarantees nothing above the new cap is occupied).
+  const { data: existingRooms } = await supabase
+    .from("rooms")
+    .select("room_number")
+    .eq("household_id", household.id);
+
+  const existingNumbers = new Set((existingRooms ?? []).map((r) => r.room_number));
+  const toAdd = Array.from({ length: roomCount }, (_, i) => i + 1)
+    .filter((n) => !existingNumbers.has(n))
+    .map((n) => ({ household_id: household.id, room_number: n }));
+  const toRemove = [...existingNumbers].filter((n) => n > roomCount);
+
+  if (toAdd.length) await supabase.from("rooms").insert(toAdd);
+  if (toRemove.length) {
+    await supabase.from("rooms").delete().eq("household_id", household.id).in("room_number", toRemove);
+  }
+
+  redirect(`/houses/${household.id}`);
+}
+
+export async function toggleRoomEnsuite(
+  _prevState: ActionState | undefined,
+  formData: FormData,
+): Promise<ActionState> {
+  const householdId = formData.get("householdId") as string;
+  const roomId = formData.get("roomId") as string;
+  const field = formData.get("field") as string;
+  const value = formData.get("value") === "true";
+
+  if (field !== "has_ensuite_bathroom" && field !== "has_ensuite_kitchen") {
+    return { error: "Something went wrong. Try again." };
+  }
+
+  const { supabase, household } = await requireHouseholdOwner(householdId);
+
+  const { error } = await supabase
+    .from("rooms")
+    .update({ [field]: value })
+    .eq("id", roomId)
+    .eq("household_id", household.id);
+
+  if (error) return { error: "Couldn't save that. Try again." };
+
   redirect(`/houses/${household.id}`);
 }
 

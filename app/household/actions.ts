@@ -68,6 +68,17 @@ export async function createHousehold(
     return { error: "House created, but couldn't set up its bathrooms. Try again." };
   }
 
+  const rooms = Array.from({ length: roomCount }, (_, i) => ({
+    household_id: household.id,
+    room_number: i + 1,
+  }));
+  const { error: roomsError } = await supabase.from("rooms").insert(rooms);
+
+  if (roomsError) {
+    console.error("createHousehold rooms insert failed:", roomsError);
+    return { error: "House created, but couldn't set up its rooms. Try again." };
+  }
+
   redirect("/");
 }
 
@@ -107,13 +118,12 @@ export async function joinHousehold(
 ): Promise<ActionState> {
   const householdId = formData.get("householdId") as string;
   const displayName = (formData.get("displayName") as string)?.trim();
-  const bathroomId = formData.get("bathroomId") as string;
+  const bathroomId = (formData.get("bathroomId") as string) || null;
   const roomNumber = Number(formData.get("roomNumber"));
 
   if (!householdId) return { error: "Something went wrong. Try again." };
   if (!displayName) return { error: "Enter your name." };
   if (displayName.length > 40) return { error: "Name must be 40 characters or fewer." };
-  if (!bathroomId) return { error: "Pick which bathroom you use." };
   if (!Number.isInteger(roomNumber) || roomNumber < 1) return { error: "Pick your room." };
 
   const supabase = await createClient();
@@ -122,27 +132,46 @@ export async function joinHousehold(
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [{ data: household }, { data: bathroom }] = await Promise.all([
+  const [{ data: household }, { data: room }] = await Promise.all([
     supabase.from("households").select("room_count").eq("id", householdId).maybeSingle(),
     supabase
-      .from("bathrooms")
-      .select("id, label")
-      .eq("id", bathroomId)
+      .from("rooms")
+      .select("id, has_ensuite_bathroom")
       .eq("household_id", householdId)
+      .eq("room_number", roomNumber)
       .maybeSingle(),
   ]);
 
   if (!household) return { error: "That house couldn't be found. Try again." };
-  if (!bathroom) return { error: "That bathroom doesn't belong to this house. Try again." };
   if (roomNumber > household.room_count) {
     return { error: `Room number must be between 1 and ${household.room_count}.` };
+  }
+
+  // A room with its own en-suite bathroom doesn't share one — the picker
+  // is skipped client-side for these rooms, but re-check here too, since
+  // the client can't be trusted to enforce it.
+  const needsSharedBathroom = !room?.has_ensuite_bathroom;
+  if (needsSharedBathroom && !bathroomId) {
+    return { error: "Pick which bathroom you use." };
+  }
+
+  let bathroom: { id: string; label: string } | null = null;
+  if (needsSharedBathroom && bathroomId) {
+    const { data } = await supabase
+      .from("bathrooms")
+      .select("id, label")
+      .eq("id", bathroomId)
+      .eq("household_id", householdId)
+      .maybeSingle();
+    if (!data) return { error: "That bathroom doesn't belong to this house. Try again." };
+    bathroom = data;
   }
 
   const { error: joinError } = await supabase
     .from("profiles")
     .update({
       household_id: householdId,
-      bathroom_id: bathroomId,
+      bathroom_id: bathroom?.id ?? null,
       room_number: roomNumber,
       display_name: displayName,
     })
@@ -158,7 +187,7 @@ export async function joinHousehold(
     return { error: "Couldn't join the house. Try again." };
   }
 
-  await ensureDefaultChores(supabase, householdId, bathroom.id, bathroom.label);
+  await ensureDefaultChores(supabase, householdId, bathroom?.id ?? null, bathroom?.label ?? null);
 
   redirect(`/household/welcome/${householdId}`);
 }

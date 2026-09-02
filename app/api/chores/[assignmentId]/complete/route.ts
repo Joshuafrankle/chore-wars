@@ -5,7 +5,12 @@ import { createNextAssignment } from "@/lib/chores";
 type AssignmentWithChore = {
   id: string;
   chore_id: string;
-  chores: { effort_weight: number; frequency_days: number; bathroom_id: string | null };
+  chores: {
+    effort_weight: number;
+    frequency_days: number;
+    bathroom_id: string | null;
+    default_kind: "kitchen" | "common_area" | "bathroom";
+  };
 };
 
 export async function POST(
@@ -19,7 +24,7 @@ export async function POST(
 
   const { data: assignment } = await supabase
     .from("chore_assignments")
-    .select("id, chore_id, chores(effort_weight, frequency_days, bathroom_id)")
+    .select("id, chore_id, chores(effort_weight, frequency_days, bathroom_id, default_kind)")
     .eq("id", assignmentId)
     .eq("household_id", householdId)
     .maybeSingle<AssignmentWithChore>();
@@ -94,6 +99,7 @@ export async function POST(
     assignment.chore_id,
     assignment.chores.frequency_days,
     assignment.chores.bathroom_id,
+    assignment.chores.default_kind,
   );
 
   return NextResponse.json({ ok: true });
