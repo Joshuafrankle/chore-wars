@@ -30,7 +30,14 @@ export function ChoresList({
   const [animatingId, setAnimatingId] = useState<string | null>(null);
   const [error, setError] = useState<{ assignmentId: string; message: string } | null>(null);
 
-  const { data } = useQuery({ queryKey: ["chores"], queryFn: fetchChores, initialData });
+  // staleTime: initialData counts as fetched "now", so the default 0 would
+  // refetch immediately on mount and throw the server render away.
+  const { data } = useQuery({
+    queryKey: ["chores"],
+    queryFn: fetchChores,
+    initialData,
+    staleTime: 15_000,
+  });
 
   const mutation = useMutation({
     mutationFn: completeAssignment,
@@ -58,14 +65,16 @@ export function ChoresList({
       // No point playing the success animation for a rejected completion.
       setAnimatingId(null);
       setError({ assignmentId, message: err instanceof Error ? err.message : "Something went wrong." });
+      // A 403/409 means our view was stale — resync now, there's no animation to protect.
+      queryClient.invalidateQueries({ queryKey: ["chores"] });
     },
     onSuccess: () => {
-      // Let the animation play out before the row settles into its (likely
-      // reassigned) next state.
-      setTimeout(() => setAnimatingId(null), 650);
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["chores"] });
+      // Refetch only after the animation: the new data carries a new
+      // assignment id, which would end the animation early if it landed sooner.
+      setTimeout(() => {
+        setAnimatingId(null);
+        queryClient.invalidateQueries({ queryKey: ["chores"] });
+      }, 650);
     },
   });
 
