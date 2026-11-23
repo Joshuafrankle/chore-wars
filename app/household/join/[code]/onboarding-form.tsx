@@ -12,12 +12,12 @@ const fieldClass =
   "rounded-xl border border-ink/15 bg-doorframe px-4 py-3 text-ink outline-none placeholder:text-ink/40 focus-visible:ring-2 focus-visible:ring-coral";
 
 export function OnboardingForm({
-  householdId,
+  inviteCode,
   defaultName,
   bathrooms,
   availableRooms,
 }: {
-  householdId: string;
+  inviteCode: string;
   defaultName: string;
   bathrooms: Bathroom[];
   availableRooms: RoomOption[];
@@ -28,7 +28,7 @@ export function OnboardingForm({
 
   return (
     <form action={formAction} className="flex w-full flex-col gap-3">
-      <input type="hidden" name="householdId" value={householdId} />
+      <input type="hidden" name="inviteCode" value={inviteCode} />
 
       <label htmlFor="displayName" className="text-sm font-medium text-ink">
         Your name

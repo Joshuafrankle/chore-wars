@@ -82,8 +82,9 @@ export async function createHousehold(
   redirect("/");
 }
 
-// Step 1 of joining: resolve the invite code to a household, then hand
-// off to step 2 (the onboarding form) at /household/join/[householdId].
+// Step 1 of joining: check the invite code is real, then hand off to
+// step 2 (the onboarding form) at /household/join/[code]. Non-members can't
+// read households directly (RLS), so this goes through preview_household.
 export async function findHouseholdByCode(
   _prevState: ActionState | undefined,
   formData: FormData,
@@ -97,31 +98,30 @@ export async function findHouseholdByCode(
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: household } = await supabase
-    .from("households")
-    .select("id")
-    .eq("invite_code", code)
-    .maybeSingle();
+  const { data: preview } = await supabase.rpc("preview_household", { p_invite_code: code });
 
-  if (!household) {
+  if (!preview) {
     return { error: "No house found with that code. Double-check it and try again." };
   }
 
-  redirect(`/household/join/${household.id}`);
+  redirect(`/household/join/${encodeURIComponent(code)}`);
 }
 
 // Step 2 (onboarding): name, room, and bathroom, then provision the
 // household's standing chores if this is the first tenant to need them.
+// The join itself is the join_household RPC: it re-validates the code, room
+// and bathroom server-side and is the only way to set profiles.household_id
+// (direct updates to that column are revoked — see migration 0007).
 export async function joinHousehold(
   _prevState: ActionState | undefined,
   formData: FormData,
 ): Promise<ActionState> {
-  const householdId = formData.get("householdId") as string;
+  const inviteCode = (formData.get("inviteCode") as string)?.trim();
   const displayName = (formData.get("displayName") as string)?.trim();
   const bathroomId = (formData.get("bathroomId") as string) || null;
   const roomNumber = Number(formData.get("roomNumber"));
 
-  if (!householdId) return { error: "Something went wrong. Try again." };
+  if (!inviteCode) return { error: "Something went wrong. Try again." };
   if (!displayName) return { error: "Enter your name." };
   if (displayName.length > 40) return { error: "Name must be 40 characters or fewer." };
   if (!Number.isInteger(roomNumber) || roomNumber < 1) return { error: "Pick your room." };
@@ -132,59 +132,33 @@ export async function joinHousehold(
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [{ data: household }, { data: room }] = await Promise.all([
-    supabase.from("households").select("room_count").eq("id", householdId).maybeSingle(),
-    supabase
-      .from("rooms")
-      .select("id, has_ensuite_bathroom")
-      .eq("household_id", householdId)
-      .eq("room_number", roomNumber)
-      .maybeSingle(),
-  ]);
+  const { data: householdId, error: joinError } = await supabase.rpc("join_household", {
+    p_invite_code: inviteCode,
+    p_display_name: displayName,
+    p_room_number: roomNumber,
+    p_bathroom_id: bathroomId,
+  });
 
-  if (!household) return { error: "That house couldn't be found. Try again." };
-  if (roomNumber > household.room_count) {
-    return { error: `Room number must be between 1 and ${household.room_count}.` };
+  if (joinError || !householdId) {
+    // 23505: someone else claimed that room between loading the form and
+    // submitting it (the unique constraint on (household_id, room_number)
+    // is the real guard). CW*: validation messages written in the RPC.
+    if (joinError?.code === "23505") return { error: "Someone just took that room — pick another." };
+    if (joinError?.code?.startsWith("CW")) return { error: joinError.message };
+    console.error("join_household failed:", joinError);
+    return { error: "Couldn't join the house. Try again." };
   }
 
-  // A room with its own en-suite bathroom doesn't share one — the picker
-  // is skipped client-side for these rooms, but re-check here too, since
-  // the client can't be trusted to enforce it.
-  const needsSharedBathroom = !room?.has_ensuite_bathroom;
-  if (needsSharedBathroom && !bathroomId) {
-    return { error: "Pick which bathroom you use." };
-  }
-
+  // Now a member, so RLS lets us read our own bathroom's label.
   let bathroom: { id: string; label: string } | null = null;
-  if (needsSharedBathroom && bathroomId) {
+  if (bathroomId) {
     const { data } = await supabase
       .from("bathrooms")
       .select("id, label")
       .eq("id", bathroomId)
       .eq("household_id", householdId)
       .maybeSingle();
-    if (!data) return { error: "That bathroom doesn't belong to this house. Try again." };
     bathroom = data;
-  }
-
-  const { error: joinError } = await supabase
-    .from("profiles")
-    .update({
-      household_id: householdId,
-      bathroom_id: bathroom?.id ?? null,
-      room_number: roomNumber,
-      display_name: displayName,
-    })
-    .eq("id", user.id);
-
-  if (joinError) {
-    // Most likely cause: someone else claimed that room number in the gap
-    // between loading the form and submitting it (the unique constraint on
-    // (household_id, room_number) is the real guard, this just explains it).
-    if (joinError.code === "23505") {
-      return { error: "Someone just took that room — pick another." };
-    }
-    return { error: "Couldn't join the house. Try again." };
   }
 
   await ensureDefaultChores(supabase, householdId, bathroom?.id ?? null, bathroom?.label ?? null);
