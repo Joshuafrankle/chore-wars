@@ -110,6 +110,8 @@ I had the whole codebase reviewed as if it were going into production at a compa
 
 **The concurrency fix, upgraded.** The old "mark it done only if it's still pending" trick stopped double-credit, but the three steps after it (log the completion, open the next turn) weren't one unit — a failure in between could leave a chore vanished from the list forever. Now the whole completion is a single database transaction with a row lock: it either fully happens or doesn't happen at all, and a retried request (lost response) is treated as success instead of an error.
 
+**Proving it, not just claiming it:** a test suite (`pnpm test:db`) now throws a throwaway database at the migrations and attacks it as 54 different would-be cheaters — a stranger trying to join a house, a tenant trying to read another house or forge points, an owner trying to edit someone else's house — plus a race where 20 requests complete the same chore at once and exactly one must win. I also deliberately broke two protections to check the tests actually fail when they should (they did). Worth saying in an interview: a security control with no test that fails without it is a belief, not a control.
+
 **Smaller things that came with it:** the database now refuses duplicate "open turns" for one chore and duplicate default chores (two housemates joining at the same instant used to create two Kitchen chores), indexes for the queries the app really runs, and the app's chore-creation code was deleted entirely — it moved into the join function.
 
 **How to talk about it:** "I red-teamed my own app, found that RLS only protects you if every write path is also locked down, and moved the privileged operations into transactional database functions so the client has no direct write access to the ledger." Also honest: some of it is still open — see the roadmap.
@@ -149,7 +151,7 @@ I had the whole codebase reviewed as if it were going into production at a compa
 - **Manual/freeform chore creation** — deliberately removed. Every house always has exactly the same 3 standing duties; nobody configures chores by hand.
 
 **Still to build:**
-- **Security follow-ups** — house creation/editing are still multi-step and non-atomic; no automated tests yet for cross-house access or concurrent completions; invite-code lookups have no rate limit; unused bills/swaps tables have weak policies (delete or build properly).
+- **Security follow-ups** — house creation/editing are still multi-step and non-atomic; cross-house/ledger/concurrency tests now exist (`pnpm test:db`) but don't run in CI yet; invite-code lookups have no rate limit; unused bills/swaps tables have weak policies (delete or build properly).
 - **Bill splitting** — logging shared bills, splitting them equally or by a custom weighting, tracking who owes whom, settling up. This was in the original brief and hasn't been started yet.
 - **Dispute / complaint feature** — if someone thinks a chore wasn't actually done properly, they should be able to flag it with photo evidence, and the *owner* (not a random housemate) reviews it and can reduce the point credit if the complaint holds up. Needs a new database table and a file-upload setup (Supabase Storage) that hasn't been wired up yet.
 - **"I'm away" toggle** — a way to mark yourself temporarily unavailable so the fairness engine skips you without you having to do anything else. Discussed in detail (including a "don't pile multiple chores on someone the moment they're back" softening rule) but not implemented yet.

@@ -74,3 +74,4 @@ pnpm lint    # eslint
 - `lib/fairness.ts`, `lib/streaks.ts` → pure, unit-tested business logic with no database or network calls
 - `lib/chores-data.ts` → the read-side query that feeds plain data into the pure logic above (all chore *writes* happen inside database functions, see migrations 0007–0008)
 - `supabase/migrations/` → the full schema history, run in order on a fresh project
+- `supabase/tests/` → adversarial RLS + concurrency tests. `pnpm test:db` spins up a throwaway Postgres in Docker, applies every migration, and tries cross-house reads, ledger forgery, self-joins and a 20-way completion race (needs Docker; never touches your Supabase project)
