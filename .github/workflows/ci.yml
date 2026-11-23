@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm test
+      # ponytail: eslint isn't gated yet — animated-number.tsx and invite-dialog.tsx
+      # have react-hooks errors that predate this workflow. Add `pnpm lint` once fixed.
+
+  db:
+    # Applies every migration to a throwaway Postgres and runs the adversarial
+    # RLS + concurrency tests (supabase/tests). The runner needs only Docker,
+    # which ubuntu-latest already has.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash supabase/tests/run.sh
