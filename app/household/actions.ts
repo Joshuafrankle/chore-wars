@@ -3,7 +3,6 @@
 import { customAlphabet } from "nanoid";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { ensureDefaultChores } from "@/lib/chores";
 
 // Uppercase, no ambiguous chars (0/O, 1/I) — invite codes get typed by hand.
 const generateInviteCode = customAlphabet("23456789ABCDEFGHJKLMNPQRSTUVWXYZ", 6);
@@ -107,11 +106,11 @@ export async function findHouseholdByCode(
   redirect(`/household/join/${encodeURIComponent(code)}`);
 }
 
-// Step 2 (onboarding): name, room, and bathroom, then provision the
-// household's standing chores if this is the first tenant to need them.
-// The join itself is the join_household RPC: it re-validates the code, room
-// and bathroom server-side and is the only way to set profiles.household_id
-// (direct updates to that column are revoked — see migration 0007).
+// Step 2 (onboarding): name, room, and bathroom. The join is the
+// join_household RPC: it re-validates the code, room and bathroom
+// server-side, provisions the house's standing chores if this tenant is the
+// first to need them (migration 0008), and is the only way to set
+// profiles.household_id (direct updates are revoked — migration 0007).
 export async function joinHousehold(
   _prevState: ActionState | undefined,
   formData: FormData,
@@ -148,20 +147,6 @@ export async function joinHousehold(
     console.error("join_household failed:", joinError);
     return { error: "Couldn't join the house. Try again." };
   }
-
-  // Now a member, so RLS lets us read our own bathroom's label.
-  let bathroom: { id: string; label: string } | null = null;
-  if (bathroomId) {
-    const { data } = await supabase
-      .from("bathrooms")
-      .select("id, label")
-      .eq("id", bathroomId)
-      .eq("household_id", householdId)
-      .maybeSingle();
-    bathroom = data;
-  }
-
-  await ensureDefaultChores(supabase, householdId, bathroom?.id ?? null, bathroom?.label ?? null);
 
   redirect(`/household/welcome/${householdId}`);
 }

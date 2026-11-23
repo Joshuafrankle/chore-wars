@@ -99,6 +99,21 @@ A real gap surfaced: some rooms have their own attached bathroom and/or kitchen 
 
 **The onboarding form got smarter too:** picking a room with an en-suite bathroom now makes the "which bathroom do you use" question disappear entirely, live, without a page reload — the form watches which room is selected and only asks for a shared bathroom when the chosen room actually needs one.
 
+### Phase 12 — A security audit, and closing the holes it found
+I had the whole codebase reviewed as if it were going into production at a company that handles other people's money, and it found real problems — including some where the journal above was overclaiming. The headline: the "bouncer in the database" (Row-Level Security) was good at keeping *other houses'* data out, but it trusted the browser far too much about *who you are allowed to become* and *what you're allowed to write*.
+
+**What was actually wrong, in plain terms:**
+- **Anyone could move themselves into any house.** The rule was "you can edit your own profile" — but "household" was one of the editable fields. A logged-in user could simply change it, skipping the invite code entirely. Fix: that field can no longer be edited directly; joining now goes through one database function that checks the code, room and bathroom itself.
+- **Every house and its invite code was readable by every logged-in user.** That made the invite code decorative. Fix: you can only see houses you own or live in; a small lookup function takes a code and returns only what the join form needs.
+- **The points ledger could be forged.** The "you did this chore too recently" rule only lived in the app's server code, but the database let any member insert completion rows directly (any user, any points). Fix: nobody can write completions directly anymore; the only way is a database function that does the whole thing.
+- **Three owner buttons silently did nothing** (edit house, delete house, remove bathroom) because the database had no rule allowing them — it refused quietly and the app showed success anyway.
+
+**The concurrency fix, upgraded.** The old "mark it done only if it's still pending" trick stopped double-credit, but the three steps after it (log the completion, open the next turn) weren't one unit — a failure in between could leave a chore vanished from the list forever. Now the whole completion is a single database transaction with a row lock: it either fully happens or doesn't happen at all, and a retried request (lost response) is treated as success instead of an error.
+
+**Smaller things that came with it:** the database now refuses duplicate "open turns" for one chore and duplicate default chores (two housemates joining at the same instant used to create two Kitchen chores), indexes for the queries the app really runs, and the app's chore-creation code was deleted entirely — it moved into the join function.
+
+**How to talk about it:** "I red-teamed my own app, found that RLS only protects you if every write path is also locked down, and moved the privileged operations into transactional database functions so the client has no direct write access to the ledger." Also honest: some of it is still open — see the roadmap.
+
 ---
 
 ## 4. How the whole flow works today, start to finish
@@ -134,6 +149,7 @@ A real gap surfaced: some rooms have their own attached bathroom and/or kitchen 
 - **Manual/freeform chore creation** — deliberately removed. Every house always has exactly the same 3 standing duties; nobody configures chores by hand.
 
 **Still to build:**
+- **Security follow-ups** — house creation/editing are still multi-step and non-atomic; no automated tests yet for cross-house access or concurrent completions; invite-code lookups have no rate limit; unused bills/swaps tables have weak policies (delete or build properly).
 - **Bill splitting** — logging shared bills, splitting them equally or by a custom weighting, tracking who owes whom, settling up. This was in the original brief and hasn't been started yet.
 - **Dispute / complaint feature** — if someone thinks a chore wasn't actually done properly, they should be able to flag it with photo evidence, and the *owner* (not a random housemate) reviews it and can reduce the point credit if the complaint holds up. Needs a new database table and a file-upload setup (Supabase Storage) that hasn't been wired up yet.
 - **"I'm away" toggle** — a way to mark yourself temporarily unavailable so the fairness engine skips you without you having to do anything else. Discussed in detail (including a "don't pile multiple chores on someone the moment they're back" softening rule) but not implemented yet.
@@ -145,6 +161,7 @@ A real gap surfaced: some rooms have their own attached bathroom and/or kitchen 
 
 - **The atomic-update race-condition fix** — shows you understand that "check something, then act on it" isn't safe just because it happens in two nearby lines of code; the database's own guarantees are what actually make it safe.
 - **The two-layer anti-cheat fix** — shows you can tell the difference between a UX nicety (don't show a confusing state) and an actual security boundary (don't trust the client, always re-check on the server).
+- **Auditing your own RLS** — shows you know RLS is only as strong as its weakest write path (the self-join hole), and that privileged logic belongs in transactional `SECURITY DEFINER` functions, not client-callable table writes.
 - **Row-Level Security** — shows you understand defense happening *in the data layer itself*, not just in application code, and why that matters (a code bug can't leak data the database itself refuses to hand over).
 - **The owner/tenant pivot** — shows you can take a real-world correction mid-build (the initial assumption was wrong) and reshape the data model and permissions cleanly instead of bolting a workaround on top.
 - **Researching Chorly on purpose, then rejecting parts of it** — shows deliberate, reasoned design decisions instead of copying a competitor wholesale.

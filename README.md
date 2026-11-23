@@ -41,6 +41,9 @@ In the Supabase SQL editor, run every file in `supabase/migrations/` **in order*
 0003_backfill_profiles.sql       → one-time fix for any pre-existing accounts missing a profile row
 0004_owner_tenant_model.sql      → owner/tenant roles, bathroom groups, RLS rework
 0005_rooms_and_whatsapp.sql      → room numbers, WhatsApp group link
+0006_ensuite_rooms.sql           → rooms as rows, en-suite bathroom/kitchen flags
+0007_tenant_isolation_hardening.sql → RLS lockdown, join_household / complete_assignment RPCs
+0008_default_chores_in_db.sql    → default chores + next-turn assignment move into the database
 ```
 
 ### 4. Set up email sending 📧 (optional for local dev)
@@ -69,5 +72,5 @@ pnpm lint    # eslint
 - `app/household/`, `app/login/`, `app/auth/` → pre-authentication and household setup/onboarding flows, deliberately outside the `(app)` shell
 - `app/api/chores/` → the two endpoints backing the interactive chore-completion flow (list + complete)
 - `lib/fairness.ts`, `lib/streaks.ts` → pure, unit-tested business logic with no database or network calls
-- `lib/chores.ts`, `lib/chores-data.ts` → the database-touching layer that feeds plain data into the pure logic above
+- `lib/chores-data.ts` → the read-side query that feeds plain data into the pure logic above (all chore *writes* happen inside database functions, see migrations 0007–0008)
 - `supabase/migrations/` → the full schema history, run in order on a fresh project
