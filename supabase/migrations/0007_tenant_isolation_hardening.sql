@@ -17,9 +17,9 @@ revoke update on public.profiles from authenticated, anon;
 grant update (display_name) on public.profiles to authenticated;
 
 -- ── 2. Stop leaking every house + invite code to every signed-in user ───
-drop policy "households are readable by any signed-in user" on public.households;
-drop policy "bathrooms are readable by any signed-in user" on public.bathrooms;
-drop policy "rooms are readable by any signed-in user" on public.rooms;
+drop policy if exists "households are readable by any signed-in user" on public.households;
+drop policy if exists "bathrooms are readable by any signed-in user" on public.bathrooms;
+drop policy if exists "rooms are readable by any signed-in user" on public.rooms;
 
 -- Uncorrelated subqueries wrapped in (select ...) are evaluated once per
 -- statement (InitPlan), not once per row.
