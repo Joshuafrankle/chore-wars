@@ -31,11 +31,13 @@ declare n bigint; begin execute stmt into n; return n; end $$;
 
 -- ── fixtures (as superuser) ──────────────────────────────────────────────
 insert into t.ids select n, gen_random_uuid()
-from unnest(array['ownerA','ownerB','u1','u2','u3','v1','v2','x',
+from unnest(array['ownerA','ownerB','ownerC','u1','u2','u3','v1','v2','x',
                   'houseA','houseB','bathA1','bathA2','bathB1']) n;
 
 insert into auth.users (id, email) select id, name || '@test.dev' from t.ids where name in
-  ('ownerA','ownerB','u1','u2','u3','v1','v2','x');   -- handle_new_user() creates the profiles
+  ('ownerA','ownerB','ownerC','u1','u2','u3','v1','v2','x');   -- handle_new_user() creates the profiles
+
+insert into public.approved_owners (email) values ('ownera@test.dev'), ('ownerb@test.dev'), ('ownerc@test.dev');
 
 insert into public.households (id, name, invite_code, owner_id, room_count) values
   (t.id('houseA'), 'House A', 'AAAAAA', t.id('ownerA'), 3),
@@ -59,12 +61,31 @@ select t.ok(public.preview_household('bbbbbb') is not null, 'preview_household r
 select t.ok(public.preview_household('ZZZZZZ') is null, 'preview_household returns null for a bad code');
 select t.ok(t.sqlstate($q$select public.complete_assignment(gen_random_uuid())$q$) = 'CW404',
   'stranger gets CW404 from complete_assignment');
+select t.ok(not public.is_approved_owner(), 'stranger is not an approved owner');
+select t.ok(t.fails($q$insert into public.households (name, invite_code, owner_id, room_count)
+  values ('Evil House', 'EVIL00', auth.uid(), 1)$q$), 'non-approved user cannot create a house');
+select t.ok(t.fails('select * from public.approved_owners'), 'user cannot read the owner allowlist');
+select t.ok(t.fails($q$insert into public.approved_owners (email) values ('x@test.dev')$q$), 'user cannot approve themselves');
 reset role;
 
 set role anon;
 select t.ok(t.sqlstate($q$select public.complete_assignment(gen_random_uuid())$q$) = '42501', 'anon cannot execute complete_assignment');
 select t.ok(t.sqlstate($q$select public.preview_household('AAAAAA')$q$) = '42501', 'anon cannot execute preview_household');
 select t.ok(t.sqlstate($q$select public.household_member_count(gen_random_uuid())$q$) = '42501', 'anon cannot execute household_member_count');
+reset role;
+
+-- ── approved owners ──────────────────────────────────────────────────────
+select t.as_user('ownerC');
+select t.ok(public.is_approved_owner(), 'allowlisted email is an approved owner (case-insensitive)');
+select t.ok(t.affected($q$insert into public.households (name, invite_code, owner_id, room_count)
+  values ('C House', 'CCCCCC', auth.uid(), 1)$q$) = 1, 'approved owner can create a house');
+select t.ok(t.fails($q$insert into public.households (name, invite_code, owner_id, room_count)
+  values ('Spoof', 'SPOOF0', t.id('ownerA'), 1)$q$), 'approved owner cannot create a house in someone else''s name');
+reset role;
+delete from public.households where invite_code = 'CCCCCC';   -- ownerC must have no house for the next check
+select t.as_user('ownerC');
+select t.ok(t.sqlstate($q$select public.join_household('AAAAAA','Owner C',1,t.id('bathA1'))$q$) = 'CW403',
+  'approved owner with no house still cannot join as tenant');
 reset role;
 
 -- ── joining ──────────────────────────────────────────────────────────────

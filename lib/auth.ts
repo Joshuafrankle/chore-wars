@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { createClient } from "./supabase/server";
 
@@ -61,4 +62,12 @@ export async function requireHouseholdOwner(householdId: string) {
   if (!household || household.owner_id !== user.id) redirect("/");
 
   return { supabase, user, household };
+}
+
+// Only owners the app admin has approved (public.approved_owners, edited in the
+// Supabase SQL editor) may create houses. The database enforces this on the
+// households insert policy; this is for routing and friendly errors.
+export async function isApprovedOwner(supabase: SupabaseClient) {
+  const { data } = await supabase.rpc("is_approved_owner");
+  return data === true;
 }

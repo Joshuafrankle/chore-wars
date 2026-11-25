@@ -2,6 +2,7 @@
 
 import { customAlphabet } from "nanoid";
 import { redirect } from "next/navigation";
+import { isApprovedOwner } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 // Uppercase, no ambiguous chars (0/O, 1/I) — invite codes get typed by hand.
@@ -38,6 +39,11 @@ export async function createHousehold(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+
+  // The households insert policy enforces this too; checking first gives a clear message.
+  if (!(await isApprovedOwner(supabase))) {
+    return { error: "Your account isn't approved to create houses. Ask the app admin." };
+  }
 
   const { data: household, error: householdError } = await supabase
     .from("households")

@@ -44,7 +44,17 @@ In the Supabase SQL editor, run every file in `supabase/migrations/` **in order*
 0006_ensuite_rooms.sql           → rooms as rows, en-suite bathroom/kitchen flags
 0007_tenant_isolation_hardening.sql → RLS lockdown, join_household / complete_assignment RPCs
 0008_default_chores_in_db.sql    → default chores + next-turn assignment move into the database
+0009_approved_owners.sql         → only admin-approved emails can create houses (everyone else joins by invite code)
 ```
+
+#### Approving an owner (you're the app admin)
+Nobody can create a house until you approve their email. In the Supabase SQL editor:
+
+```sql
+insert into public.approved_owners (email) values ('owner@gmail.com');
+```
+
+They then sign in with that address (magic link) and get the "Create a house" screen. Anyone else who signs in only sees an invite-code box.
 
 ### 4. Set up email sending 📧 (optional for local dev)
 
