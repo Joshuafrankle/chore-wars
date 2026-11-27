@@ -103,6 +103,8 @@ select t.ok(t.fails($q$update public.profiles set household_id = t.id('houseB') 
 select t.ok(t.n('select count(*) from public.chores') = 3, 'joining provisioned kitchen + common area + bathroom chores');
 select t.ok(t.n($q$select count(*) from public.chore_assignments where status = 'pending' and assigned_to = t.id('u1')$q$) = 3,
   'first tenant holds all three open turns');
+select t.ok(t.n($q$select count(*) from public.chore_assignments where status = 'pending' and due_date = current_date$q$) = 3,
+  'a new chore''s first turn is due immediately');
 
 select t.as_user('u2');
 select t.ok(t.sqlstate($q$select public.join_household('AAAAAA','U Two',1,t.id('bathA1'))$q$) = '23505', 'taken room -> unique violation');
@@ -159,6 +161,10 @@ select t.ok(t.n($q$select count(*) from public.chore_completions where assignmen
 select t.ok(t.sqlstate($q$select public.complete_assignment((select a.id from public.chore_assignments a
   join public.chores c on c.id = a.chore_id where c.default_kind = 'kitchen' and a.status = 'pending'))$q$) = 'CW403',
   'cooldown blocks u1 from farming the next kitchen turn');
+select t.as_user('u2');
+select t.ok(t.sqlstate($q$select public.complete_assignment((select a.id from public.chore_assignments a
+  join public.chores c on c.id = a.chore_id where c.default_kind = 'kitchen' and a.status = 'pending'))$q$) = 'CW403',
+  'a turn that is not due yet cannot be completed, even by its assignee');
 select t.as_user('u2');
 select t.ok(t.sqlstate($q$select public.complete_assignment(t.id('kitchenA'))$q$) = 'CW409', 'someone else completing a done assignment -> CW409');
 reset role;

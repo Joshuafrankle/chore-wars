@@ -116,6 +116,8 @@ I had the whole codebase reviewed as if it were going into production at a compa
 
 **A bug the security fix caused.** The hardening added a second, stricter link between two tables without removing the old one. Supabase's API then couldn't tell which link a joined query meant, rejected it, and the app ignored the error — so the chore list silently looked empty. Fix: drop the redundant old links, and make a failed query raise an error instead of showing nothing. Lessons worth saying out loud: my database tests ran raw SQL and never went through the API the app actually uses, and swallowing errors turns a loud bug into a confusing one.
 
+**"I did it, why is it still there?"** Marking a chore done immediately opens next week's turn, so the card looked unchanged and someone else could complete next week's turn the same day. The list is now split into "To do" and "Coming up", a turn only opens 2 days before it's due (enforced in the database, not just by hiding a button), and a brand-new chore is due straight away.
+
 **Smaller things that came with it:** the database now refuses duplicate "open turns" for one chore and duplicate default chores (two housemates joining at the same instant used to create two Kitchen chores), indexes for the queries the app really runs, and the app's chore-creation code was deleted entirely — it moved into the join function.
 
 **How to talk about it:** "I red-teamed my own app, found that RLS only protects you if every write path is also locked down, and moved the privileged operations into transactional database functions so the client has no direct write access to the ledger." Also honest: some of it is still open — see the roadmap.

@@ -12,3 +12,16 @@ export function getChoreStatus(dueDateIso: string): ChoreStatus {
   if (due.getTime() === today.getTime()) return "due-today";
   return "upcoming";
 }
+
+// A turn can be marked done from this many days before it's due. The database
+// enforces the same number in complete_assignment (migration 0011).
+const OPENS_DAYS_BEFORE = 2;
+
+// ponytail: uses the viewer's local date, the database uses UTC; they can
+// disagree for a few hours around midnight (the DB's answer wins).
+export function isDoable(dueDateIso: string): boolean {
+  const opens = new Date(dueDateIso);
+  opens.setDate(opens.getDate() - OPENS_DAYS_BEFORE);
+  opens.setHours(0, 0, 0, 0);
+  return opens.getTime() <= Date.now();
+}
