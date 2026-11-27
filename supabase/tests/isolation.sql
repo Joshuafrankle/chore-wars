@@ -288,3 +288,13 @@ select t.ok(t.n($q$select count(distinct assigned_to) from public.chore_assignme
   where status = 'pending' and assigned_to in (t.id('d2'), t.id('d3'))$q$) = 2,
   'tied on points: the next turn goes to whoever holds fewer open turns');
 reset role;
+
+-- Points outrank open turns. d1: 6 points, nothing open. d2: just did the
+-- bathroom. d3: 0 points but already holding a turn, and must still get it.
+select t.as_user('d2');
+select public.complete_assignment(a.id) from public.chore_assignments a
+  join public.chores c on c.id = a.chore_id where c.default_kind = 'bathroom' and a.status = 'pending';
+select t.ok(t.n($q$select count(*) from public.chore_assignments a join public.chores c on c.id = a.chore_id
+  where c.default_kind = 'bathroom' and a.status = 'pending' and a.assigned_to = t.id('d3')$q$) = 1,
+  'fewest points goes next, even when already holding a turn');
+reset role;
