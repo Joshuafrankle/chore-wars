@@ -30,6 +30,8 @@ export function ChoresList({
 }) {
   const queryClient = useQueryClient();
   const [animatingId, setAnimatingId] = useState<string | null>(null);
+  // Completed and already shown under "Coming up", possibly before the server has answered.
+  const [movedId, setMovedId] = useState<string | null>(null);
   const [error, setError] = useState<{ assignmentId: string; message: string } | null>(null);
 
   // staleTime: initialData counts as fetched "now", so the default 0 would
@@ -46,6 +48,16 @@ export function ChoresList({
     onMutate: async (assignmentId: string) => {
       setError(null);
       setAnimatingId(assignmentId);
+      // Optimistic move: when the animation ends the card leaves "To do",
+      // without waiting for the server. onError undoes it.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const animation = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          setAnimatingId(null);
+          setMovedId(assignmentId);
+          resolve();
+        }, 650);
+      });
       await queryClient.cancelQueries({ queryKey: ["chores"] });
 
       const previous = queryClient.getQueryData<ChoresData>(["chores"]);
@@ -60,29 +72,32 @@ export function ChoresList({
           ),
         });
       }
-      return { previous };
+      return { previous, animation, timer };
     },
     onError: (err, assignmentId, context) => {
       if (context?.previous) queryClient.setQueryData(["chores"], context.previous);
+      clearTimeout(context?.timer);
+      setMovedId(null);
       // No point playing the success animation for a rejected completion.
       setAnimatingId(null);
       setError({ assignmentId, message: err instanceof Error ? err.message : "Something went wrong." });
       // A 403/409 means our view was stale — resync now, there's no animation to protect.
       queryClient.invalidateQueries({ queryKey: ["chores"] });
     },
-    onSuccess: () => {
-      // Refetch only after the animation: the new data carries a new
-      // assignment id, which would end the animation early if it landed sooner.
-      setTimeout(() => {
-        setAnimatingId(null);
-        queryClient.invalidateQueries({ queryKey: ["chores"] });
-      }, 650);
+    onSuccess: async (_data, _assignmentId, context) => {
+      // Don't swap in the server's data mid-animation: the new assignment id
+      // would cut it short. Awaiting both keeps the buttons disabled until the
+      // list is fresh.
+      await context.animation;
+      await queryClient.invalidateQueries({ queryKey: ["chores"] });
     },
   });
 
   // Unassigned chores stay in "To do" so they're never hidden.
-  const todo = data.chores.filter((c) => !c.assignment || isDoable(c.assignment.dueDate));
-  const later = data.chores.filter((c) => c.assignment && !isDoable(c.assignment.dueDate));
+  const isLater = (c: ChoresData["chores"][number]) =>
+    !!c.assignment && (c.assignment.id === movedId || !isDoable(c.assignment.dueDate));
+  const todo = data.chores.filter((c) => !isLater(c));
+  const later = data.chores.filter(isLater);
 
   return (
     <div className="flex flex-col gap-6">
@@ -126,8 +141,15 @@ export function ChoresList({
               <li key={chore.id} className="rounded-2xl bg-doorframe px-4 py-3 text-sm">
                 <span className="font-medium text-ink">{chore.name}</span>
                 <p className="text-ink/60">
-                  {chore.assignment!.assigneeName}&apos;s turn ·{" "}
-                  <DueBadge dueDate={chore.assignment!.dueDate} />
+                  {chore.assignment!.id === movedId ? (
+                    // Only the database decides who's next, so don't guess.
+                    "Done · picking who's next…"
+                  ) : (
+                    <>
+                      {chore.assignment!.assigneeName}&apos;s turn ·{" "}
+                      <DueBadge dueDate={chore.assignment!.dueDate} />
+                    </>
+                  )}
                 </p>
               </li>
             ))}

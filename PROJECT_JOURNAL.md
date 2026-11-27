@@ -118,6 +118,8 @@ I had the whole codebase reviewed as if it were going into production at a compa
 
 **"I did it, why is it still there?"** Marking a chore done immediately opens next week's turn, so the card looked unchanged and someone else could complete next week's turn the same day. The list is now split into "To do" and "Coming up", a turn only opens 2 days before it's due (enforced in the database, not just by hiding a button), and a brand-new chore is due straight away.
 
+**Making "Mark done" feel instant.** The card only moved after the server saved *and* the list was fetched again. Now it moves to "Coming up" as soon as the animation ends, shows "picking who's next…" (only the database knows who that is, so the app doesn't guess), and moves back with an error if the save is refused. Done with the optimistic update already in TanStack Query rather than adding React's `useOptimistic`, because the cache library owns that data.
+
 **Smaller things that came with it:** the database now refuses duplicate "open turns" for one chore and duplicate default chores (two housemates joining at the same instant used to create two Kitchen chores), indexes for the queries the app really runs, and the app's chore-creation code was deleted entirely — it moved into the join function.
 
 **How to talk about it:** "I red-teamed my own app, found that RLS only protects you if every write path is also locked down, and moved the privileged operations into transactional database functions so the client has no direct write access to the ledger." Also honest: some of it is still open — see the roadmap.
