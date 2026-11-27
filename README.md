@@ -45,6 +45,7 @@ In the Supabase SQL editor, run every file in `supabase/migrations/` **in order*
 0007_tenant_isolation_hardening.sql → RLS lockdown, join_household / complete_assignment RPCs
 0008_default_chores_in_db.sql    → default chores + next-turn assignment move into the database
 0009_approved_owners.sql         → only admin-approved emails can create houses (everyone else joins by invite code)
+0010_remove_duplicate_foreign_keys.sql → fixes ambiguous table joins that emptied the chore list
 ```
 
 #### Approving an owner (you're the app admin)

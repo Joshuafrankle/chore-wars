@@ -44,7 +44,11 @@ export async function getChoresData(
   supabase: SupabaseClient,
   householdId: string,
 ): Promise<ChoresData> {
-  const [{ data: chores }, { data: completions }, { data: members }] = await Promise.all([
+  const [
+    { data: chores, error: choresError },
+    { data: completions, error: completionsError },
+    { data: members, error: membersError },
+  ] = await Promise.all([
     supabase
       .from("chores")
       .select(
@@ -72,6 +76,10 @@ export async function getChoresData(
       >(),
     supabase.from("profiles").select("id, display_name").eq("household_id", householdId).order("display_name"),
   ]);
+
+  // A failed query must never look like an empty house.
+  const error = choresError ?? completionsError ?? membersError;
+  if (error) throw new Error(`getChoresData failed: ${error.message}`);
 
   const scores = computeFairnessScores(
     (completions ?? []).map((completion) => ({

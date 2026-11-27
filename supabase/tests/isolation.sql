@@ -188,3 +188,12 @@ select t.ok(t.sqlstate($q$insert into public.chore_completions (household_id, as
   'one completion per assignment');
 select t.ok(t.sqlstate($q$insert into public.chores (household_id, name, effort_weight, frequency_days, default_kind)
   values (t.id('houseA'), 'Kitchen 2', 4, 7, 'kitchen')$q$) = '23505', 'one default chore per (house, kind, bathroom)');
+
+-- Two foreign keys between the same two tables make PostgREST embeds ambiguous,
+-- which broke the chore list once (0007 -> 0010). SQL tests can't see that, so
+-- check the shape directly. chore_swaps is exempt: from_user/to_user, never embedded.
+select t.ok(not exists (
+  select 1 from pg_constraint
+  where contype = 'f' and connamespace = 'public'::regnamespace and conrelid <> 'public.chore_swaps'::regclass
+  group by conrelid, confrelid having count(*) > 1
+), 'no duplicate foreign keys between two tables');
