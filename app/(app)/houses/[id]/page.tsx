@@ -75,22 +75,18 @@ export default async function HouseDetailPage({ params }: { params: Promise<{ id
         </p>
       </div>
 
-      <div className="flex gap-3">
-        <div className="card-elevated flex-1 rounded-3xl bg-doorframe p-5">
-          <p className="text-sm text-ink/60">Tenants</p>
-          <p className="font-display text-3xl font-semibold text-ink">
-            {tenants?.length ?? 0}/{household.room_count}
-          </p>
-        </div>
-        <div className="card-elevated flex-1 rounded-3xl bg-doorframe p-5">
-          <p className="text-sm text-ink/60">Chores done</p>
-          <p className="font-display text-3xl font-semibold text-coral">{totalCompletions}</p>
-        </div>
-        <div className="card-elevated flex-1 rounded-3xl bg-doorframe p-5">
-          <p className="text-sm text-ink/60">Points earned</p>
-          <p className="font-display text-3xl font-semibold text-spruce">{totalPoints}</p>
-        </div>
-      </div>
+      <dl className="grid grid-cols-3 gap-2">
+        {[
+          { label: "Tenants", value: `${tenants?.length ?? 0}/${household.room_count}`, color: "text-ink" },
+          { label: "Chores done", value: totalCompletions, color: "text-coral" },
+          { label: "Points", value: totalPoints, color: "text-spruce" },
+        ].map((stat) => (
+          <div key={stat.label} className="card-elevated rounded-2xl bg-doorframe px-2 py-4 text-center">
+            <dt className="text-xs text-ink/60">{stat.label}</dt>
+            <dd className={`mt-1 font-display text-2xl font-semibold ${stat.color}`}>{stat.value}</dd>
+          </div>
+        ))}
+      </dl>
 
       <div>
         <h2 className="mb-3 font-display text-lg font-semibold text-ink">Tenants</h2>
