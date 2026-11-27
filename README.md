@@ -11,7 +11,7 @@ Instead of a fixed rota nobody actually follows, an owner sets up a house (rooms
 - **TanStack Query** 🔄 client side data fetching and caching for the interactive chore completion flow
 - **Framer Motion** ✨ the completion animation, leaderboard and insights bars, dialogs
 - **Tailwind CSS v4** 🎨 custom design tokens, no UI framework
-- **Vitest** ✅ unit tests for the fairness scoring and streak logic (`lib/fairness.ts`, `lib/streaks.ts`)
+- **Vitest** ✅ unit tests for the streak logic (`lib/streaks.ts`); who gets the next turn is decided and tested in the database
 
 ## 🚀 Getting started
 
@@ -77,7 +77,8 @@ Open [http://localhost:3000](http://localhost:3000) and get going.
 
 ```bash
 pnpm build   # production build
-pnpm test    # run the unit tests (fairness engine, streaks)
+pnpm test    # run the unit tests (streaks)
+pnpm test:db # database tests: access rules, next-turn picking, concurrency (needs Docker)
 pnpm lint    # eslint
 ```
 
@@ -86,7 +87,8 @@ pnpm lint    # eslint
 - `app/(app)/` → the authenticated app shell (chores, tenants, insights, house management), sharing one layout with the header and bottom nav
 - `app/household/`, `app/login/`, `app/auth/` → pre-authentication and household setup/onboarding flows, deliberately outside the `(app)` shell
 - `app/api/chores/` → the two endpoints backing the interactive chore-completion flow (list + complete)
-- `lib/fairness.ts`, `lib/streaks.ts` → pure, unit-tested business logic with no database or network calls
-- `lib/chores-data.ts` → the read-side query that feeds plain data into the pure logic above (all chore *writes* happen inside database functions, see migrations 0007–0008)
+- `lib/streaks.ts` → pure, unit-tested streak logic with no database or network calls
+- `lib/chores-data.ts` → the read-side query for chores, scores and streaks (all chore *writes* happen inside database functions, see migrations 0007–0008)
+- Fairness (who gets the next turn) → the `open_next_assignment` database function, latest version in migration 0014: eligible people only; whoever did that chore in the last week goes last; then fewest points; then fewest open turns; then account ID
 - `supabase/migrations/` → the full schema history, run in order on a fresh project
 - `supabase/tests/` → adversarial RLS + concurrency tests. `pnpm test:db` spins up a throwaway Postgres in Docker, applies every migration, and tries cross-house reads, ledger forgery, self-joins and a 20-way completion race (needs Docker; never touches your Supabase project)
