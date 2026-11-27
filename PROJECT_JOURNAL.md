@@ -126,6 +126,8 @@ I had the whole codebase reviewed as if it were going into production at a compa
 
 **A rule that blocked the wrong person (found by walking through scenarios).** "You already did this one recently" exists to stop someone grabbing extra turns. But if only one person can do a chore (say, one person on a bathroom), the app rightly gives them the next turn too, and the rule then refused it for two days after the button appeared. Fix: the rule now applies only to turns assigned to *someone else*. The old test for the rule would have passed even with the rule deleted, because a different check refused that request first, so I rewrote it.
 
+**What if everyone starts on zero?** Asking that question showed a gap. Ties were settled by account ID, and turns someone was already holding didn't count, so one newcomer could win every tie and collect every chore. Fix: when points are tied, the app now picks whoever holds the fewest open turns, and only then falls back to account ID. Points still come first, and turns already handed out don't move.
+
 **Smaller things that came with it:** the database now refuses duplicate "open turns" for one chore and duplicate default chores (two housemates joining at the same instant used to create two Kitchen chores), indexes for the queries the app really runs, and the app's chore-creation code was deleted entirely — it moved into the join function.
 
 **How to talk about it:** "I red-teamed my own app, found that RLS only protects you if every write path is also locked down, and moved the privileged operations into transactional database functions so the client has no direct write access to the ledger." Also honest: some of it is still open — see the roadmap.
