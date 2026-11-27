@@ -23,7 +23,7 @@ The person managing the house (the "owner") never does chores themselves and nev
 - **Row-Level Security (RLS)** — a bouncer that lives *inside the database itself*. Even if the app's code has a bug, the database will still refuse to show Household A's data to someone from Household B, because the bouncer checks every single request. This is a big deal — most apps only check permissions in their code, which means one bug can leak everything. Here, even a buggy request gets stopped at the door.
 - **TanStack Query** — a helper library for "go fetch this data, and if it changes, quietly refresh it without me having to write that logic by hand." Used for the chores list, since it needs to update the moment someone marks something done.
 - **Framer Motion** — the animation library. Used for the satisfying "mark done" animation (checkmark bounce, points flying up, streak updating).
-- **Vitest** — a testing tool. Used specifically for the *fairness scoring logic*, since that's the one piece of math in the whole app that absolutely has to be correct — everything else is UI, but if the fairness math is wrong, the entire point of the app is broken.
+- **Vitest** — a testing tool. Used for the small pure functions (streaks today). The fairness rule, which absolutely has to be correct, now lives in the database and is tested there (see Phase 3).
 
 ## 3. How we actually built this, in order
 
@@ -44,6 +44,8 @@ This is the one piece of real "business logic" in the whole app, and it's delibe
 **How it works, explained for a 10-year-old:** imagine three kids, Alice, Bob, and Charlie, and a chart on the fridge tracking how many chores each has done. Every time a new chore needs doing, you look at the chart and give it to whoever has the *smallest number*. Do that forever, and things naturally even out — busy kids catch up later, kids who did more already get a break. Nobody has to argue about whose turn it is, because the chart doesn't lie and doesn't play favorites.
 
 We wrote 8 automated tests for this (and later added more) — little checks that run in seconds and would immediately scream if someone accidentally broke the fairness math while changing something else.
+
+**Later: this file was deleted.** The security work in Phase 12 moved the picking into a database function, so the app stopped calling this code, but the file and its passing tests stayed behind. They were green while proving nothing about the real rule. I removed both and test the database function instead. Worth saying in an interview: when logic moves, move its tests with it.
 
 ### Phase 4 — Marking chores done + the signature animation
 Built the actual "tap to finish a chore" flow. This is the moment the app is supposed to feel the most satisfying — so it got a real animation treatment: the button morphs into a checkmark, small dots representing effort points fly upward, the fairness numbers count up smoothly instead of jumping, and a soft color pulse plays behind the card. All of this respects a setting called "reduced motion" — if someone's device says "please don't animate things at me," we skip straight to the end state instead of forcing the animation on them.
