@@ -125,25 +125,24 @@ export async function addBathroom(
   const householdId = formData.get("householdId") as string;
   const { supabase, household } = await requireHouseholdOwner(householdId);
 
-  const { count } = await supabase
+  // Highest number + 1, not count + 1: after a removal, count repeats a label.
+  const { data: existing } = await supabase
     .from("bathrooms")
-    .select("id", { count: "exact", head: true })
+    .select("label")
     .eq("household_id", household.id);
+  const highest = Math.max(0, ...(existing ?? []).map((b) => Number(/\d+$/.exec(b.label)?.[0] ?? 0)));
 
   const { error } = await supabase
     .from("bathrooms")
-    .insert({ household_id: household.id, label: `Bathroom ${(count ?? 0) + 1}` });
+    .insert({ household_id: household.id, label: `Bathroom ${highest + 1}` });
 
   if (error) return { error: "Couldn't add a bathroom. Try again." };
 
   redirect(`/houses/${household.id}`);
 }
 
-// Deleting an empty bathroom also removes its auto-provisioned chore and
-// that chore's completion history (chores.bathroom_id and
-// chore_completions.chore_id both cascade) — acceptable since nobody was
-// ever assigned to it; the tenant-occupied check below is what actually
-// matters for safety.
+// An unoccupied bathroom can be removed only if nobody ever completed its
+// chore: points history is never cascaded away (migration 0012).
 export async function removeBathroom(
   _prevState: ActionState | undefined,
   formData: FormData,
@@ -167,6 +166,9 @@ export async function removeBathroom(
     .eq("id", bathroomId)
     .eq("household_id", household.id);
 
+  if (error?.code === "23503") {
+    return { error: "That bathroom has points history, so it can't be removed." };
+  }
   if (error) return { error: "Couldn't remove that bathroom. Try again." };
 
   redirect(`/houses/${household.id}`);

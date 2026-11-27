@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { requireHouseholdOwner } from "@/lib/auth";
-import { computeFairnessScores } from "@/lib/fairness";
 import { computeStreak } from "@/lib/streaks";
 import { initials } from "@/lib/avatar";
 import { EditHouseForm } from "./edit-house-form";
 import { DeleteHouseButton } from "./delete-house-button";
 import { BathroomsManager } from "./bathrooms-manager";
 import { RoomsManager } from "./rooms-manager";
+import { RemoveMemberButton } from "../../remove-member-button";
 
 type TenantRow = {
   id: string;
@@ -20,7 +20,7 @@ export default async function HouseDetailPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const { supabase, household } = await requireHouseholdOwner(id);
 
-  const [{ data: tenants }, { data: completions }, { data: bathrooms }, { data: rooms }] =
+  const [{ data: tenants }, { data: completions }, { data: bathrooms }, { data: rooms }, { data: scoreRows }] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -32,6 +32,8 @@ export default async function HouseDetailPage({ params }: { params: Promise<{ id
         .from("chore_completions")
         .select("user_id, effort_awarded, completed_at, chore_assignments(due_date)")
         .eq("household_id", household.id)
+        .order("completed_at", { ascending: false })
+        .limit(500) // streaks only; totals come from member_scores
         .returns<
           { user_id: string; effort_awarded: number; completed_at: string; chore_assignments: { due_date: string } | null }[]
         >(),
@@ -41,13 +43,13 @@ export default async function HouseDetailPage({ params }: { params: Promise<{ id
         .select("id, room_number, has_ensuite_bathroom, has_ensuite_kitchen")
         .eq("household_id", household.id)
         .order("room_number"),
+      supabase.from("member_scores").select("user_id, score, completions").eq("household_id", household.id),
     ]);
 
-  const scores = computeFairnessScores(
-    (completions ?? []).map((c) => ({ userId: c.user_id, effortAwarded: c.effort_awarded })),
-    (tenants ?? []).map((t) => t.id),
-  );
-  const totalPoints = (completions ?? []).reduce((sum, c) => sum + c.effort_awarded, 0);
+  // Totals include people who have since left: their completions stay on record.
+  const scores = new Map((scoreRows ?? []).map((row) => [row.user_id as string, row.score as number]));
+  const totalPoints = (scoreRows ?? []).reduce((sum, row) => sum + (row.score as number), 0);
+  const totalCompletions = (scoreRows ?? []).reduce((sum, row) => sum + (row.completions as number), 0);
   const bathroomsWithCounts = (bathrooms ?? []).map((bathroom) => ({
     ...bathroom,
     occupantCount: (tenants ?? []).filter((t) => t.bathroom_id === bathroom.id).length,
@@ -82,7 +84,7 @@ export default async function HouseDetailPage({ params }: { params: Promise<{ id
         </div>
         <div className="card-elevated flex-1 rounded-3xl bg-doorframe p-5">
           <p className="text-sm text-ink/60">Chores done</p>
-          <p className="font-display text-3xl font-semibold text-coral">{completions?.length ?? 0}</p>
+          <p className="font-display text-3xl font-semibold text-coral">{totalCompletions}</p>
         </div>
         <div className="card-elevated flex-1 rounded-3xl bg-doorframe p-5">
           <p className="text-sm text-ink/60">Points earned</p>
@@ -123,8 +125,14 @@ export default async function HouseDetailPage({ params }: { params: Promise<{ id
                     </p>
                   </div>
                   <span className="shrink-0 text-sm font-medium text-ink">
-                    {scores[tenant.id] ?? 0} pts
+                    {scores.get(tenant.id) ?? 0} pts
                   </span>
+                  <RemoveMemberButton
+                    userId={tenant.id}
+                    label="Remove"
+                    title={`Remove ${tenant.display_name}?`}
+                    description="They lose access to this house straight away, their turns pass to others, and the invite code changes. Their past completions stay on record."
+                  />
                 </li>
               );
             })}

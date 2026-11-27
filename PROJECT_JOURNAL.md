@@ -120,6 +120,8 @@ I had the whole codebase reviewed as if it were going into production at a compa
 
 **Making "Mark done" feel instant.** The card only moved after the server saved *and* the list was fetched again. Now it moves to "Coming up" as soon as the animation ends, shows "picking who's next…" (only the database knows who that is, so the app doesn't guess), and moves back with an error if the save is refused. Done with the optimistic update already in TanStack Query rather than adding React's `useOptimistic`, because the cache library owns that data.
 
+**Second pass: could anyone ever be removed?** No. A tenant who moved out kept access forever. Now they can leave, or the owner can remove them: access ends at once, their open turns pass to others, their past points stay on record, and the invite code changes. The same pass found that removing a bathroom silently deleted its points history (now refused), that tenants could still edit chore point values, that housemates could read each other's emails, and that scores would have gone quietly wrong past 1,000 completions (now summed in the database).
+
 **Smaller things that came with it:** the database now refuses duplicate "open turns" for one chore and duplicate default chores (two housemates joining at the same instant used to create two Kitchen chores), indexes for the queries the app really runs, and the app's chore-creation code was deleted entirely — it moved into the join function.
 
 **How to talk about it:** "I red-teamed my own app, found that RLS only protects you if every write path is also locked down, and moved the privileged operations into transactional database functions so the client has no direct write access to the ledger." Also honest: some of it is still open — see the roadmap.

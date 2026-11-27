@@ -47,6 +47,7 @@ In the Supabase SQL editor, run every file in `supabase/migrations/` **in order*
 0009_approved_owners.sql         → only admin-approved emails can create houses (everyone else joins by invite code)
 0010_remove_duplicate_foreign_keys.sql → fixes ambiguous table joins that emptied the chore list
 0011_turns_open_near_due_date.sql → turns open 2 days before due; first turns are due immediately
+0012_offboarding_and_ledger_integrity.sql → leave/remove members, locked-down chores, history-safe deletes, private emails, score view
 ```
 
 #### Approving an owner (you're the app admin)

@@ -203,3 +203,50 @@ select t.ok(not exists (
   where contype = 'f' and connamespace = 'public'::regnamespace and conrelid <> 'public.chore_swaps'::regclass
   group by conrelid, confrelid having count(*) > 1
 ), 'no duplicate foreign keys between two tables');
+
+-- ── 0012: chores, emails, scores ─────────────────────────────────────────
+select t.as_user('u1');
+select t.ok(t.fails($q$update public.chores set effort_weight = 5, frequency_days = 1$q$), 'tenant cannot edit chores');
+select t.ok(t.fails('select email from public.profiles'), 'housemates cannot read email addresses');
+select t.ok(t.n($q$select count(*) from public.member_scores where household_id <> t.id('houseA')$q$) = 0, 'scores view obeys RLS');
+select t.ok(t.n($q$select score from public.member_scores where user_id = t.id('u1')$q$) = 4, 'scores view sums the ledger');
+
+-- ── 0012: offboarding ────────────────────────────────────────────────────
+select t.ok(t.sqlstate($q$select public.remove_member(t.id('u2'))$q$) = 'CW403', 'tenant cannot remove a housemate');
+select t.as_user('ownerB');
+select t.ok(t.sqlstate($q$select public.remove_member(t.id('u2'))$q$) = 'CW403', 'another owner cannot remove the tenant');
+select t.as_user('ownerA');
+select t.ok(t.sqlstate($q$select public.remove_member(t.id('u1'))$q$) = 'ok', 'owner can remove a tenant');
+reset role;
+select t.ok(t.n($q$select count(*) from public.profiles where id = t.id('u1') and household_id is null and room_number is null$q$) = 1,
+  'removed tenant is out and the room is free');
+select t.ok(t.n($q$select count(*) from public.chore_assignments where status = 'pending' and assigned_to = t.id('u1')$q$) = 0,
+  'removed tenant holds no open turns');
+select t.ok(t.n($q$select count(*) from public.chore_assignments where status = 'pending' and household_id = t.id('houseA')$q$) = 3,
+  'every chore was handed to someone still there');
+select t.ok(t.n($q$select count(*) from public.chore_completions where user_id = t.id('u1')$q$) = 1, 'history survives removal');
+select t.as_user('u1');
+select t.ok(t.n('select count(*) from public.chores') = 0, 'removed tenant can no longer read the house');
+select t.ok(t.sqlstate($q$select public.join_household('AAAAAA','U One',1,t.id('bathA1'))$q$) = 'CW404', 'old invite code stops working');
+select t.as_user('u2');
+select t.ok(t.sqlstate($q$select public.remove_member(t.id('u2'))$q$) = 'ok', 'tenant can leave on their own');
+reset role;
+
+-- ── 0012: history cannot be cascaded away by removing a bathroom ─────────
+insert into public.bathrooms (household_id, label) values (t.id('houseA'), 'Spare');
+insert into public.chores (household_id, name, effort_weight, frequency_days, default_kind, bathroom_id)
+select household_id, 'Spare cleaning', 3, 7, 'bathroom', id from public.bathrooms where label = 'Spare';
+-- (both bathroom users have left by now, so make the completed turn directly)
+with a as (
+  insert into public.chore_assignments (household_id, chore_id, assigned_to, due_date, status)
+  select household_id, id, t.id('u3'), current_date, 'done' from public.chores where bathroom_id = t.id('bathA1')
+  returning id, household_id, chore_id
+)
+insert into public.chore_completions (household_id, assignment_id, chore_id, user_id, effort_awarded)
+select household_id, id, chore_id, t.id('u3'), 3 from a;
+
+select t.as_user('ownerA');
+select t.ok(t.affected($q$delete from public.bathrooms where label = 'Spare'$q$) = 1, 'bathroom with no history can be removed');
+select t.ok(t.sqlstate($q$delete from public.bathrooms where id = t.id('bathA1')$q$) = '23503', 'bathroom with history cannot be removed');
+select t.ok(t.affected($q$delete from public.households where id = t.id('houseA')$q$) = 1, 'deleting a whole house still works');
+reset role;

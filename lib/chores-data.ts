@@ -1,5 +1,4 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { computeFairnessScores } from "./fairness";
 import { computeStreak } from "./streaks";
 
 export type ChoreAssignment = {
@@ -48,6 +47,7 @@ export async function getChoresData(
     { data: chores, error: choresError },
     { data: completions, error: completionsError },
     { data: members, error: membersError },
+    { data: scoreRows, error: scoresError },
   ] = await Promise.all([
     supabase
       .from("chores")
@@ -66,6 +66,10 @@ export async function getChoresData(
       .from("chore_completions")
       .select("user_id, effort_awarded, completed_at, chore_assignments(due_date)")
       .eq("household_id", householdId)
+      // ponytail: streaks only look at the newest 500 completions in the house,
+      // so a very long streak is undercounted; compute streaks in SQL if it matters.
+      .order("completed_at", { ascending: false })
+      .limit(500)
       .returns<
         {
           user_id: string;
@@ -75,25 +79,21 @@ export async function getChoresData(
         }[]
       >(),
     supabase.from("profiles").select("id, display_name").eq("household_id", householdId).order("display_name"),
+    // Summed in the database: the API caps rows at 1000, so summing here would drift.
+    supabase.from("member_scores").select("user_id, score").eq("household_id", householdId),
   ]);
 
   // A failed query must never look like an empty house.
-  const error = choresError ?? completionsError ?? membersError;
+  const error = choresError ?? completionsError ?? membersError ?? scoresError;
   if (error) throw new Error(`getChoresData failed: ${error.message}`);
 
-  const scores = computeFairnessScores(
-    (completions ?? []).map((completion) => ({
-      userId: completion.user_id,
-      effortAwarded: completion.effort_awarded,
-    })),
-    (members ?? []).map((member) => member.id as string),
-  );
+  const scores = new Map((scoreRows ?? []).map((row) => [row.user_id as string, row.score as number]));
 
   return {
     members: (members ?? []).map((member) => ({
       id: member.id as string,
       displayName: member.display_name as string,
-      score: scores[member.id as string] ?? 0,
+      score: scores.get(member.id as string) ?? 0,
       streak: computeStreak(
         (completions ?? [])
           .filter((completion) => completion.user_id === member.id && completion.chore_assignments)

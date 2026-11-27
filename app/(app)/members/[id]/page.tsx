@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireHouseholdMember } from "@/lib/auth";
-import { computeFairnessScores } from "@/lib/fairness";
 import { computeStreak } from "@/lib/streaks";
 import { AVATAR_OPACITIES, initials } from "@/lib/avatar";
+import { RemoveMemberButton } from "../../remove-member-button";
 
 type MemberProfile = {
   id: string;
@@ -26,9 +26,9 @@ export default async function MemberProfilePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { supabase, householdId } = await requireHouseholdMember();
+  const { supabase, user, householdId } = await requireHouseholdMember();
 
-  const [{ data: member }, { data: completions }, { data: allCompletions }, { data: members }] =
+  const [{ data: member }, { data: completions }, { data: scoreRow }, { data: members }] =
     await Promise.all([
       // Scoped to the caller's own household — a stranger's profile id
       // just returns nothing under RLS, not another household's data.
@@ -50,22 +50,17 @@ export default async function MemberProfilePage({
         .limit(20)
         .returns<CompletionRow[]>(),
       supabase
-        .from("chore_completions")
-        .select("user_id, effort_awarded")
-        .eq("household_id", householdId),
+        .from("member_scores")
+        .select("score")
+        .eq("household_id", householdId)
+        .eq("user_id", id)
+        .maybeSingle(),
       supabase.from("profiles").select("id").eq("household_id", householdId),
     ]);
 
   if (!member) notFound();
 
-  const scores = computeFairnessScores(
-    (allCompletions ?? []).map((completion) => ({
-      userId: completion.user_id as string,
-      effortAwarded: completion.effort_awarded as number,
-    })),
-    (members ?? []).map((m) => m.id as string),
-  );
-  const score = scores[member.id] ?? 0;
+  const score = (scoreRow?.score as number | undefined) ?? 0;
   const avatarIndex = (members ?? []).findIndex((m) => m.id === member.id);
   const streak = computeStreak(
     (completions ?? [])
@@ -143,6 +138,17 @@ export default async function MemberProfilePage({
           </ul>
         )}
       </div>
+
+      {member.id === user.id && (
+        <div className="flex justify-center">
+          <RemoveMemberButton
+            userId={user.id}
+            label="Leave house"
+            title="Leave this house?"
+            description="You lose access straight away and your turns pass to others. You'd need the new invite code to come back."
+          />
+        </div>
+      )}
     </main>
   );
 }

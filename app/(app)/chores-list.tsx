@@ -32,12 +32,16 @@ export function ChoresList({
   const [animatingId, setAnimatingId] = useState<string | null>(null);
   // Completed and already shown under "Coming up", possibly before the server has answered.
   const [movedId, setMovedId] = useState<string | null>(null);
-  const [error, setError] = useState<{ assignmentId: string; message: string } | null>(null);
+  // Keyed by chore, not assignment: after a 409 the refetch brings a new
+  // assignment id, which used to make the message vanish.
+  const [error, setError] = useState<{ choreId?: string; message: string } | null>(null);
+  // Per user, so a second account in the same tab never sees cached data.
+  const queryKey = ["chores", currentUserId];
 
   // staleTime: initialData counts as fetched "now", so the default 0 would
   // refetch immediately on mount and throw the server render away.
   const { data } = useQuery({
-    queryKey: ["chores"],
+    queryKey,
     queryFn: fetchChores,
     initialData,
     staleTime: 15_000,
@@ -58,12 +62,12 @@ export function ChoresList({
           resolve();
         }, 650);
       });
-      await queryClient.cancelQueries({ queryKey: ["chores"] });
+      await queryClient.cancelQueries({ queryKey });
 
-      const previous = queryClient.getQueryData<ChoresData>(["chores"]);
+      const previous = queryClient.getQueryData<ChoresData>(queryKey);
       const chore = previous?.chores.find((c) => c.assignment?.id === assignmentId);
       if (previous && chore) {
-        queryClient.setQueryData<ChoresData>(["chores"], {
+        queryClient.setQueryData<ChoresData>(queryKey, {
           ...previous,
           members: previous.members.map((member) =>
             member.id === currentUserId
@@ -72,24 +76,27 @@ export function ChoresList({
           ),
         });
       }
-      return { previous, animation, timer };
+      return { previous, animation, timer, choreId: chore?.id };
     },
-    onError: (err, assignmentId, context) => {
-      if (context?.previous) queryClient.setQueryData(["chores"], context.previous);
+    onError: (err, _assignmentId, context) => {
+      if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
       clearTimeout(context?.timer);
       setMovedId(null);
       // No point playing the success animation for a rejected completion.
       setAnimatingId(null);
-      setError({ assignmentId, message: err instanceof Error ? err.message : "Something went wrong." });
+      setError({
+        choreId: context?.choreId,
+        message: err instanceof Error ? err.message : "Something went wrong.",
+      });
       // A 403/409 means our view was stale — resync now, there's no animation to protect.
-      queryClient.invalidateQueries({ queryKey: ["chores"] });
+      queryClient.invalidateQueries({ queryKey });
     },
     onSuccess: async (_data, _assignmentId, context) => {
       // Don't swap in the server's data mid-animation: the new assignment id
       // would cut it short. Awaiting both keeps the buttons disabled until the
       // list is fresh.
       await context.animation;
-      await queryClient.invalidateQueries({ queryKey: ["chores"] });
+      await queryClient.invalidateQueries({ queryKey });
     },
   });
 
@@ -123,9 +130,7 @@ export function ChoresList({
                 index={index}
                 isAnimating={animatingId === chore.assignment?.id}
                 disabled={mutation.isPending}
-                errorMessage={
-                  error && error.assignmentId === chore.assignment?.id ? error.message : undefined
-                }
+                errorMessage={error?.choreId === chore.id ? error.message : undefined}
                 onComplete={() => chore.assignment && mutation.mutate(chore.assignment.id)}
               />
             ))}
