@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useOptimistic } from "react";
 import { toggleRoomEnsuite, type ActionState } from "../actions";
 
 const initialState: ActionState = {};
@@ -27,9 +27,17 @@ function ToggleButton({
   label: string;
 }) {
   const [state, formAction, pending] = useActionState(toggleRoomEnsuite, initialState);
+  // Flips on tap; React drops back to the real `active` when the action ends,
+  // so a failed save un-flips itself.
+  const [shownActive, setShownActive] = useOptimistic(active);
 
   return (
-    <form action={formAction}>
+    <form
+      action={(formData) => {
+        setShownActive(!active);
+        formAction(formData);
+      }}
+    >
       <input type="hidden" name="householdId" value={householdId} />
       <input type="hidden" name="roomId" value={roomId} />
       <input type="hidden" name="field" value={field} />
@@ -37,9 +45,9 @@ function ToggleButton({
       <button
         type="submit"
         disabled={pending}
-        aria-pressed={active}
+        aria-pressed={shownActive}
         className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 ${
-          active
+          shownActive
             ? "bg-coral text-doorframe hover:bg-coral/90"
             : "border border-ink/15 text-ink/70 hover:bg-hallway"
         }`}

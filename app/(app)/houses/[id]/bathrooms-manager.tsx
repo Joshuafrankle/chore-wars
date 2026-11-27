@@ -51,7 +51,7 @@ function RemoveBathroomButton({
               aria-label={`Remove ${bathroom.label}`}
               className="text-sm font-medium text-overdue disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Remove
+              {pending ? "Removing…" : "Remove"}
             </button>
           </form>
         </div>

@@ -149,6 +149,7 @@ export default async function HouseDetailPage({ params }: { params: Promise<{ id
 
       <div>
         <h2 className="mb-3 font-display text-lg font-semibold text-ink">Bathrooms</h2>
+        <p className="-mt-2 mb-3 text-sm text-ink/60">Changes here save instantly.</p>
         <div className="card-elevated rounded-3xl bg-doorframe p-5">
           <BathroomsManager householdId={household.id} bathrooms={bathroomsWithCounts} />
         </div>
@@ -158,6 +159,7 @@ export default async function HouseDetailPage({ params }: { params: Promise<{ id
         <h2 className="mb-3 font-display text-lg font-semibold text-ink">Rooms</h2>
         <p className="-mt-2 mb-3 text-sm text-ink/60">
           Mark a room as en-suite and its tenant skips that shared chore entirely.
+          Changes here save instantly.
         </p>
         <div className="card-elevated rounded-3xl bg-doorframe p-5">
           <RoomsManager householdId={household.id} rooms={roomsWithOccupants} />

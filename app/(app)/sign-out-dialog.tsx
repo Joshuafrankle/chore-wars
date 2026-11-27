@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormStatus } from "react-dom";
 import {
   Dialog,
   DialogClose,
@@ -40,15 +41,23 @@ export function SignOutDialog({ signOutAction }: { signOutAction: () => Promise<
             Cancel
           </DialogClose>
           <form action={signOutAction} className="flex-1">
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-overdue px-4 py-2 text-sm font-medium text-doorframe transition-colors hover:bg-overdue/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-overdue focus-visible:ring-offset-2 focus-visible:ring-offset-doorframe"
-            >
-              Sign out
-            </button>
+            <SignOutSubmit />
           </form>
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SignOutSubmit() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="w-full rounded-xl bg-overdue px-4 py-2 text-sm font-medium text-doorframe transition-colors hover:bg-overdue/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-overdue focus-visible:ring-offset-2 focus-visible:ring-offset-doorframe disabled:opacity-60"
+    >
+      {pending ? "Signing out…" : "Sign out"}
+    </button>
   );
 }
