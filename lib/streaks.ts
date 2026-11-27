@@ -1,4 +1,4 @@
-// Pure, no DB/network calls — same pattern as lib/fairness.ts.
+// Pure, no DB/network calls, so it can be tested on its own.
 
 export type StreakCompletion = { completedAt: string; dueDate: string };
 
