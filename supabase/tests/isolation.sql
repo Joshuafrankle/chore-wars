@@ -265,3 +265,26 @@ select t.ok(t.affected($q$delete from public.bathrooms where label = 'Spare'$q$)
 select t.ok(t.sqlstate($q$delete from public.bathrooms where id = t.id('bathA1')$q$) = '23503', 'bathroom with history cannot be removed');
 select t.ok(t.affected($q$delete from public.households where id = t.id('houseA')$q$) = 1, 'deleting a whole house still works');
 reset role;
+
+-- ── 0014: tied points -> fewest open turns ───────────────────────────────
+-- Three newcomers, all on 0. d1 joins first and holds every turn.
+insert into t.ids select n, gen_random_uuid() from unnest(array['d1','d2','d3','houseD','bathD']) n;
+insert into auth.users (id, email) select id, name || '@test.dev' from t.ids where name in ('d1','d2','d3');
+insert into public.households (id, name, invite_code, owner_id, room_count)
+  values (t.id('houseD'), 'House D', 'DDDDDD', t.id('ownerC'), 3);
+insert into public.bathrooms (id, household_id, label) values (t.id('bathD'), t.id('houseD'), 'Bathroom 1');
+insert into public.rooms (household_id, room_number) select t.id('houseD'), generate_series(1, 3);
+
+select t.as_user('d1'); select public.join_household('DDDDDD', 'D One', 1, t.id('bathD'));
+select t.as_user('d2'); select public.join_household('DDDDDD', 'D Two', 2, t.id('bathD'));
+select t.as_user('d3'); select public.join_household('DDDDDD', 'D Three', 3, t.id('bathD'));
+
+select t.as_user('d1');
+select public.complete_assignment(a.id) from public.chore_assignments a
+  join public.chores c on c.id = a.chore_id where c.default_kind = 'kitchen' and a.status = 'pending';
+select public.complete_assignment(a.id) from public.chore_assignments a
+  join public.chores c on c.id = a.chore_id where c.default_kind = 'common_area' and a.status = 'pending';
+select t.ok(t.n($q$select count(distinct assigned_to) from public.chore_assignments
+  where status = 'pending' and assigned_to in (t.id('d2'), t.id('d3'))$q$) = 2,
+  'tied on points: the next turn goes to whoever holds fewer open turns');
+reset role;
