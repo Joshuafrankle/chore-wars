@@ -158,9 +158,24 @@ select t.ok(t.n($q$select count(*) from public.chore_assignments a join public.c
   'next kitchen turn opened for u2 (u1 cooling down, u3 has en-suite kitchen)');
 select t.ok((public.complete_assignment(t.id('kitchenA')) ->> 'status') = 'already_completed', 'replayed request is idempotent');
 select t.ok(t.n($q$select count(*) from public.chore_completions where assignment_id = t.id('kitchenA')$q$) = 1, 'replay did not double-credit');
-select t.ok(t.sqlstate($q$select public.complete_assignment((select a.id from public.chore_assignments a
-  join public.chores c on c.id = a.chore_id where c.default_kind = 'kitchen' and a.status = 'pending'))$q$) = 'CW403',
-  'cooldown blocks u1 from farming the next kitchen turn');
+-- Cooldown, with the next turn forced due today so the not-due check can't be
+-- what refuses it. Rolled back so later checks see the same data.
+begin;
+reset role;
+insert into t.ids select 'nextKitchenA', a.id from public.chore_assignments a
+  join public.chores c on c.id = a.chore_id
+  where a.household_id = t.id('houseA') and c.default_kind = 'kitchen' and a.status = 'pending';
+update public.chore_assignments set due_date = current_date where id = t.id('nextKitchenA');
+select t.as_user('u1');
+select t.ok(t.sqlstate($q$select public.complete_assignment(t.id('nextKitchenA'))$q$) = 'CW403',
+  'cooldown blocks u1 from taking u2''s kitchen turn');
+reset role;
+-- What the picker does when u1 is the only eligible person.
+update public.chore_assignments set assigned_to = t.id('u1') where id = t.id('nextKitchenA');
+select t.as_user('u1');
+select t.ok(t.sqlstate($q$select public.complete_assignment(t.id('nextKitchenA'))$q$) = 'ok',
+  'cooldown never blocks your own turn');
+rollback;
 select t.as_user('u2');
 select t.ok(t.sqlstate($q$select public.complete_assignment((select a.id from public.chore_assignments a
   join public.chores c on c.id = a.chore_id where c.default_kind = 'kitchen' and a.status = 'pending'))$q$) = 'CW403',
