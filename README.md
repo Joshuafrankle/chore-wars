@@ -48,6 +48,7 @@ In the Supabase SQL editor, run every file in `supabase/migrations/` **in order*
 0010_remove_duplicate_foreign_keys.sql → fixes ambiguous table joins that emptied the chore list
 0011_turns_open_near_due_date.sql → turns open 2 days before due; first turns are due immediately
 0012_offboarding_and_ledger_integrity.sql → leave/remove members, locked-down chores, history-safe deletes, private emails, score view
+0013_cooldown_allows_own_turn.sql   → the "did this recently" rule no longer blocks a turn assigned to you
 ```
 
 #### Approving an owner (you're the app admin)
